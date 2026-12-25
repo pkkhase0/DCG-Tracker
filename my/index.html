@@ -1,0 +1,709 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<script>
+// Talks to the Apps Script in your Google Sheet. The script URL and secret key come from your setup link
+// (#u=...&k=...), are kept in this browser only, and are never part of this public page.
+(function(){
+  const S="digimon-my-sheet-v1";
+  // Your script's address is not secret on its own: every request also needs the secret key, which is never in this page.
+  const DEFAULT_U="https://script.google.com/macros/s/AKfycby3aI7GF8tFkIIAzHFFP36mtZPS7GqxOJSLUMkOlMka4Kvk26Z4Gu79cu6yBGcthIs_Jg/exec";
+  try{const h=new URLSearchParams(location.hash.slice(1));if(h.get("u")&&h.get("k")){localStorage.setItem(S,JSON.stringify({u:h.get("u"),k:h.get("k")}));history.replaceState(null,"",location.pathname)}}catch(e){}
+  let cfg=null;try{cfg=JSON.parse(localStorage.getItem(S)||"null")}catch(e){}
+  if(cfg&&!cfg.u)cfg.u=DEFAULT_U;
+  // Anyone who opens the link without a key gets the read-only view key. It can never change the sheet.
+  const VIEW_KEY="view-au9xcR6EK9lWdKkV";
+  if(!cfg||!cfg.k)cfg={u:DEFAULT_U,k:VIEW_KEY};
+  async function call(body){
+    if(!cfg||!cfg.u||!cfg.k)throw new Error("This device isn't set up yet. Enter your secret key in the orange box at the top.");
+    let r;try{r=await fetch(cfg.u,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({key:cfg.k,...body})})}catch(e){throw new Error("Couldn't reach your Google script. If you use Brave, turn Shields off for this page (lion icon) and reload.")}
+    let j;try{j=await r.json()}catch(e){throw new Error("The script sent back a page instead of data. Check the script is deployed with access set to Anyone.")}
+    if(!j.ok){if(/Wrong key/.test(j.error||"")&&cfg.k!==VIEW_KEY){localStorage.removeItem(S)}throw new Error(j.error==="Wrong key"?"The secret key doesn't match. Reload and enter it again.":(j.error||"The sheet didn't answer"))}return j;
+  }
+  function run(){let ok=()=>{},bad=()=>{};const o={
+    withSuccessHandler(f){ok=f;return o},withFailureHandler(f){bad=f;return o},
+    getData(){call({action:"get"}).then(j=>{document.documentElement.classList.toggle("viewonly",j.role==="view");ok(j.data)},bad)},
+    saveCard(...args){call({action:"save",args}).then(j=>ok(j.row),bad)}};return o}
+  window.google={script:{get run(){return run()}}};
+  document.addEventListener("focusin",e=>{if(document.documentElement.classList.contains("viewonly")&&e.target.matches&&e.target.matches("input.fe")){e.target.readOnly=true;e.target.blur()}});
+  // No setup yet on this device: show a small form to paste the script URL and key
+  addEventListener("DOMContentLoaded",()=>{
+    const b=document.createElement("button");b.id="ownerbtn";b.type="button";b.textContent="Owner? Enter edit key";b.onclick=()=>{const f=document.getElementById("setup");f.hidden=!f.hidden;if(!f.hidden)f.k.focus()};document.body.append(b);
+    const f=document.createElement("form");f.id="setup";f.hidden=true;
+    f.innerHTML='<h2>Edit key</h2><p>Paste your edit key once to make changes on this device. It stays on this device only.</p><label>Secret key<input name="k" required autocomplete="off"></label><button type="submit">Save and load my cards</button>';
+    f.addEventListener("submit",e=>{e.preventDefault();const cl=x=>x.replace(/[\s`"'<>]/g,"");const u=DEFAULT_U,k=cl(f.k.value);localStorage.setItem(S,JSON.stringify({u,k}));location.reload()});
+    document.body.prepend(f);
+  });
+})();
+</script>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="../icon-192.png">
+<link rel="icon" href="../icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Haseo&#39;s DCG Tracker">
+<meta name="robots" content="noindex">
+<style>/* View-only key: no status buttons, fields can't be edited, no save notes */
+.viewonly #dopt,.viewonly #dnote,.viewonly #gsn{display:none!important}
+.viewonly #dlg input.fe{pointer-events:none;border-color:transparent!important;background:none!important;padding-inline:0}
+#ownerbtn{display:none;margin:24px auto;font:13px system-ui,sans-serif;color:#888;background:none;border:0;text-decoration:underline;cursor:pointer}
+.viewonly #ownerbtn{display:block}
+#setup[hidden]{display:none}</style>
+<style>#setup{max-width:520px;margin:16px auto;padding:16px;border:2px solid #dc5a12;border-radius:12px;font:14px/1.4 Inter,system-ui,sans-serif;display:grid;gap:10px}
+#setup h2{margin:0;font-size:18px}#setup p{margin:0}#setup label{display:grid;gap:4px;font-weight:600}
+#setup input{font:16px system-ui,sans-serif;padding:8px;border:1px solid #bbb;border-radius:8px}
+#setup button{font:600 16px system-ui,sans-serif;padding:10px;border:0;border-radius:8px;background:#dc5a12;color:#fff}</style>
+
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Haseo&#39;s DCG Tracker</title>
+<meta name="claude:search" content="A collection tracker for Digimon trading cards covering the original Digital Monster Card Game, Alpha and the modern Digimon Card Game, organised by the same tabs as the source spreadsheet. Each tab lists its cards in sheet order as compact rows grouped by set with completion bars; search all cards, filter, mark cards owned or missing, and see a totals page with a missing-card list. Clean checklist look under a jade-green header.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0f1115);--ink:light-dark(#121418,#eef0f3);--mut:light-dark(#5d6470,#9aa1ad);--line:light-dark(#e3e6ea,#262a32);--soft:light-dark(#f4f6f8,#171a20);--or:#dc5a12;--cy:light-dark(#0090d0,#38b6ef);--miss:light-dark(#c8102e,#ff5a6e)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Chakra Petch",Inter,sans-serif;line-height:1.05;margin:0}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--cy);outline-offset:2px}
+.band{padding-inline:max(16px,4vw)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+/* Keep an open set's heading in view while scrolling its cards */
+details.sec[open]>.grid>.lh{position:relative;z-index:4;box-shadow:0 2px 4px rgb(0 0 0/.10)}
+/* The tab bar stays at the top; open set headings pin just below it */
+nav.band{position:sticky;top:0;z-index:10;max-height:55vh;overflow-y:auto;overscroll-behavior:contain}
+.sec{scroll-margin-top:calc(var(--navH,0px) + 16px)}
+details.sec[open]>summary.sh{position:sticky;top:calc(var(--navH,0px) + var(--toolsH,0px));z-index:5;box-shadow:0 2px 6px rgb(0 0 0/.12)}
+/* Editable fields in the card pop-up */
+#dlg input.fe{width:100%;min-width:0;font:inherit;font-weight:600;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:2px 6px;line-height:1.4}
+#dlg input.fe:focus{outline:2px solid var(--or);outline-offset:0;border-color:var(--or)}
+#dlg input.fe.ed{border-color:light-dark(#9db7e6,#4a6aa8);background:light-dark(#f2f6ff,#18223a)}
+@media(max-width:700px){#dlg input.fe{font-size:16px}}
+.dh h3 .dnr{font:700 15px "Chakra Petch",sans-serif;opacity:.9;white-space:nowrap}
+/* Pop-up header: every line in the orange box uses the same font, size and colour */
+.dh h3,.dh h3 .dnr{font:700 13px/1.2 "Chakra Petch",sans-serif;opacity:1;color:#fff;margin-top:2px}
+.dh .n{opacity:1;color:#fff}
+/* Close button: a full-height tap area on the right of the orange header, no tap delay */
+.dh{position:relative;padding-right:52px}
+#dlg .x{position:absolute;top:0;right:0;bottom:0;float:none;width:48px!important;height:auto!important;min-height:44px;margin:0!important;display:flex;align-items:center;justify-content:center;font-size:24px;cursor:pointer;touch-action:manipulation}
+#dlg .x:hover,#dlg .x:active{background:rgb(0 0 0/.12)}
+button,input,select,summary{touch-action:manipulation}
+.c .n .gn{color:light-dark(#1e7a3c,#3fb36a);font-weight:inherit}
+.dh .dnr .gn{font-weight:inherit;background:light-dark(#1e7a3c,#2e8a50);color:#fff;border-radius:4px;padding:0 3px}
+</style>
+</head>
+<body>
+
+<style>
+header{background:#0d7a5f;color:#fff;padding-block:12px 10px}
+header .in{max-width:1240px;margin:auto;display:flex;flex-wrap:nowrap;gap:10px clamp(12px,3vw,32px);align-items:center;justify-content:space-between}
+header h1{font-size:clamp(22px,3.4vw,32px)}
+header p{margin:4px 0 0;font-size:15px;max-width:60ch}
+header .in>div:first-child{flex:1 1 auto}
+.big{display:grid;grid-auto-flow:column;gap:6px clamp(10px,2vw,22px);flex:none}
+.big div,.big span{white-space:nowrap}
+@media(max-width:0px){.big{grid-auto-flow:row;grid-template-columns:repeat(2,auto)}}
+.big div{font-family:"Chakra Petch",sans-serif;font-size:clamp(15px,2.4vw,22px);font-weight:700;line-height:1}
+.big div{text-align:center}
+.big span{display:block;font:500 clamp(10px,1.4vw,12px)/1.2 Inter,sans-serif;opacity:.9;margin-top:3px}
+@media(max-width:0px){header p{font-size:13px}header h1{font-size:20px}.big div{font-size:15px}.big span{font-size:10px}}
+.meter{height:8px;background:rgba(0,0,0,.22);border-radius:4px;margin-top:10px;overflow:hidden;max-width:1240px;margin-inline:auto}
+.meter i{display:block;height:100%;background:#fff}
+nav{background:var(--bg);border-bottom:1px solid var(--line)}
+nav .in{max-width:1240px;margin:auto}
+#tabs{display:flex;flex-wrap:wrap;gap:8px;padding-block:10px 0}
+.tg{flex:0 1 auto;border:1px solid var(--line);border-radius:10px;padding:6px 6px 7px;background:var(--soft)}
+.tg .tl{display:block;font:600 12px Inter,sans-serif;color:var(--mut);margin:0 4px 4px}
+.tg>div{display:flex;flex-wrap:wrap;gap:4px}
+#tabs button{flex:0 1 auto;border:1px solid var(--line);background:var(--bg);border-radius:7px;padding:4px 10px;min-height:36px;font-size:14px;font-weight:600;color:var(--mut);text-align:left}
+#tabs button[aria-pressed=true]{color:var(--ink);border-color:var(--or);background:light-dark(#fff1e8,#2a1c12)}
+#tabs>.tg:first-child{flex:1 1 100%}
+#tabs>.tg:first-child>div{flex-wrap:nowrap;overflow-x:auto;padding:2px;margin:-2px}
+#tabs>.tg:first-child button{flex:1 1 auto;min-width:min-content;padding-inline:clamp(3px,.9vw,8px);line-height:1.2;text-align:center;font-size:clamp(9px,1.7vw,14px)}
+@media(max-width:0px){#tabs>.tg:first-child{padding-inline:4px}#tabs>.tg:first-child>div{gap:3px}}
+#tabs button small{font-weight:500;margin-left:6px;color:var(--mut)}
+.tools{display:flex;gap:8px;flex-wrap:wrap;padding-block:10px}
+#q{flex:1 1 220px;min-height:44px;font-size:16px;padding:0 14px;border:1px solid var(--line);border-radius:10px;background:var(--soft)}
+#xall{font-weight:600;cursor:pointer}
+#st,#jump,#xall{min-height:44px;font-size:16px;padding:0 10px;border:1px solid var(--line);border-radius:10px;background:var(--soft);max-width:100%}
+#jump{flex:1 1 220px}
+#q,#st,#jump,#xall{font-size:14px}
+#jump option,#st option{font-size:14px}
+@media(max-width:0px){#q,#st,#jump,#xall{font-size:16px}}
+</style>
+<header class="band">
+  <div class="in">
+    <div>
+      <h1>Haseo&#39;s DCG Tracker</h1>
+      <p id="lede">Loading your sheet…</p>
+    </div>
+    <div class="big" id="big"></div>
+  </div>
+  <div class="meter"><i id="meter" style="width:0"></i></div>
+</header>
+<nav class="band">
+  <div class="in">
+    <div id="tabs" role="group" aria-label="Sheet tabs"></div>
+  </div>
+</nav>
+<div class="band" id="toolbar"><div class="tw">
+    <div class="tools" id="tools">
+      <input id="q" type="search" placeholder="Search by #, name, feature or year" aria-label="Search cards">
+      <select id="st" aria-label="Status filter">
+        <option value="all">All Cards</option>
+        <option value="own">Owned</option>
+        <option value="miss">Missing</option>
+      </select>
+      <select id="jump" aria-label="Jump to set"></select>
+      <button id="xall" type="button" hidden>Open all</button>
+    </div>
+</div></div>
+
+<style>
+main{max-width:1240px;margin:auto;padding-block:20px 48px}
+.tw{max-width:1240px;margin:auto}
+/* The search row stays pinned just under the tab bar */
+#toolbar{position:sticky;top:var(--navH,0px);z-index:9;background:var(--bg)}
+.band:has(>.tw)+main{padding-top:0}
+#tabs{padding-bottom:0}
+.sec{margin-bottom:28px;scroll-margin-top:calc(var(--navH,0px) + var(--toolsH,0px) + 16px);width:fit-content;max-width:100%;margin-inline:auto}
+@media(max-width:0px){.sec{width:auto}}
+.sh{display:flex;flex-wrap:wrap;gap:4px 16px;align-items:baseline;justify-content:center;text-align:center;border:1px solid light-dark(#b9bfc8,#414855);border-radius:10px;background:var(--soft);padding:8px 12px 10px;margin-bottom:8px}
+.sh h2{font-size:clamp(15px,1.9vw,19px)}
+.sh p{margin:0;color:var(--mut);font-size:14px}
+.bar{height:3px;background:var(--line);border-radius:2px;overflow:hidden;display:flex;flex-basis:100%}
+.bar i{background:light-dark(#0d7a5f,#2fae8c)}.bar u{background:var(--miss)}
+.grid{border:1px solid light-dark(#b9bfc8,#414855);border-radius:10px;overflow:hidden;width:fit-content;max-width:100%;margin-inline:auto}
+@media(max-width:0px){.grid{width:auto}}
+.lh,.c{display:grid;grid-template-columns:64px minmax(0,220px) auto;gap:8px;align-items:center;padding:2px 10px;line-height:1.3}
+.lh{background:var(--soft);text-align:center;font-size:12px;font-weight:600;color:var(--ink);line-height:1.2}
+.lh .d,.c .d{display:grid;grid-template-columns:minmax(0,190px) minmax(0,140px) 56px minmax(0,150px);align-items:center;gap:4px 8px}
+.c .d{font-size:12px}
+.c .d .x{color:var(--mut)}
+.c .d .x[title="# of copy"]{color:light-dark(#7b3fbf,#b48cf2);font-weight:600}
+.c .d span[title="Copy of the year owned"]{color:light-dark(#9a7400,#f2c94c);font-weight:600}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+@media(max-width:0px){.lh{display:none}.c{grid-template-columns:72px minmax(0,1fr);row-gap:2px}.c .d{grid-column:2;display:flex;flex-wrap:wrap;justify-content:center}.c .d>span:empty{display:none}}
+.c{position:relative;width:100%;text-align:center;border:0;border-top:1px solid light-dark(#b9bfc8,#414855);background:var(--soft);font-size:13px}
+.c:hover{background:var(--line)}
+.c.own{background:var(--soft)}
+.c.own .n{color:light-dark(#1e7a3c,#3fb36a)}
+.c.miss .n{color:var(--miss)}
+.c.own .t{color:light-dark(#1e7a3c,#3fb36a)}
+.c.miss .t{color:var(--miss)}
+.c.miss{background:var(--soft)}
+.c.none{opacity:.72;background:var(--soft)}
+.c .n{font:700 12px "Chakra Petch",sans-serif;color:var(--cy)}
+.c .t{font-weight:600;font-size:13px;line-height:1.25}
+.c .f{display:flex;flex-wrap:wrap;gap:4px;justify-content:center}
+.tag{font-size:11px;padding:1px 7px;border-radius:20px;background:var(--soft);color:var(--mut);white-space:nowrap}
+.tag.h{background:light-dark(#e3f4fc,#10283a);color:var(--cy)}
+.tag.g{background:light-dark(#fff1e0,#33230f);color:light-dark(#a25200,#ffb46b)}
+.c .s{font-size:12px;font-weight:600}
+.own .s{color:var(--or)}.miss .s{color:var(--miss)}.none .s{color:var(--mut)}
+.c .ed{position:absolute;top:8px;right:8px;width:8px;height:8px;border-radius:50%;background:var(--cy)}
+.more,.hint{color:var(--mut);font-size:14px}
+.empty{padding:40px 0}
+.empty h2{font-size:30px}
+</style>
+<main class="band" id="main"></main>
+
+<style>
+.tot{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr));gap:10px;margin:6px 0 18px}
+.tot div{border-top:4px solid var(--or);padding-top:8px}
+.tot b{display:block;font:700 26px "Chakra Petch",sans-serif;line-height:1}
+.tot span{color:var(--mut);font-size:13px}
+.tr{display:grid;grid-template-columns:minmax(0,180px) minmax(0,1fr) auto;gap:8px;align-items:center;padding:1px 0;border-bottom:1px solid var(--line)}
+.tr button{border:0;background:none;text-align:left;font-weight:600;font-size:12px;padding:0;min-height:24px}
+.tr .bar{height:6px}
+.tr span{font-size:12px;color:var(--mut);white-space:nowrap}
+@media(max-width:0px){.tr{grid-template-columns:minmax(0,1fr) auto}.tr .bar{grid-column:1/-1;grid-row:2}}
+.wg{margin-top:10px}
+.wg h3{font-size:13px}
+.wg ul{list-style:none;padding:0;margin:4px 0 0;display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:0 14px}
+.wg li{display:flex;gap:8px;padding:1px 0;font-size:12px;line-height:1.3;border-bottom:1px solid var(--line)}
+.wg li b{font:700 12px "Chakra Petch",sans-serif;color:var(--miss);min-width:60px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:8px 0 4px}
+.btn{border:1px solid var(--line);background:var(--soft);border-radius:10px;min-height:44px;padding:0 16px;font-weight:600}
+.btn.p{background:var(--or);border-color:var(--or);color:#fff}
+.scroll{overflow-x:auto;border:1px solid var(--line);border-radius:10px;margin-top:14px}
+table{border-collapse:collapse;font-size:12px;line-height:1.25}
+td{border-bottom:1px solid var(--line);padding:2px 6px;white-space:nowrap;vertical-align:top}
+tr:first-child td,tr:nth-child(2) td{font-weight:600;background:var(--soft)}
+td.h{text-align:center}
+h2.pg{font-size:clamp(24px,3.4vw,34px);margin-top:4px}
+h2.pg.sm{font-size:clamp(18px,2.4vw,22px)}
+</style>
+
+<style>
+dialog{border:0;border-radius:16px;padding:0;max-width:min(460px,calc(100vw - 32px));width:100%;background:var(--bg);color:var(--ink);box-shadow:0 20px 60px rgba(0,0,0,.35)}
+dialog::backdrop{background:rgba(0,0,0,.45)}
+.dh{background:var(--or);color:#fff;padding:18px 20px}
+.dh .n{font:700 15px "Chakra Petch",sans-serif;opacity:.9}
+.dh h3{font-size:26px;margin-top:2px}
+.db{padding:16px 20px 20px}
+.db dl{display:flex;flex-wrap:wrap;gap:12px 24px;margin:0 0 16px}
+.db dl>div{flex:1 1 auto}
+.db dt{color:var(--mut);font-size:13px;white-space:nowrap}.db dd{margin:0}
+.opts{display:flex;gap:8px;flex-wrap:wrap}
+.opts button{flex:1 1 0;min-height:44px;border:2px solid var(--line);background:none;border-radius:10px;font-weight:600}
+.opts button[aria-pressed=true]{border-color:var(--or);background:light-dark(#fff1e8,#2a1c12)}
+#dlg .x{float:right;background:none;border:0;color:#fff;font-size:26px;line-height:1;width:44px;height:44px;margin:-10px -12px 0 0}
+</style>
+<dialog id="dlg" aria-labelledby="dn">
+  <div class="dh"><button class="x" id="dx" aria-label="Close">×</button><div class="n" id="dnum"></div><h3 id="dn"></h3></div>
+  <div class="db">
+    <dl id="dd"></dl>
+    <div class="opts" id="dopt" role="group" aria-label="Status">
+      <button data-s="2">Owned</button><button data-s="1">Missing</button>
+    </div>
+    <p class="hint" id="dnote"></p><p class="hint" id="gsn" role="status"></p>
+  </div>
+</dialog>
+
+<style>
+/* One spacing scale for the whole app: 4 / 8 / 16 / 24 px */
+:root{--s1:4px;--s2:8px;--s3:16px;--s4:24px}
+header{padding-block:var(--s3)}
+header .in{gap:var(--s2) var(--s3)}
+header p{margin-top:var(--s1)}
+.big{gap:var(--s2) var(--s3)}
+.big span{margin-top:var(--s1)}
+.meter{margin-top:var(--s3)}
+#tabs{gap:var(--s2);padding-block:var(--s3) 0}
+.tg{padding:var(--s2)}
+.tg .tl{margin:0 0 var(--s2)}
+.tg>div,#tabs>.tg:first-child>div{gap:var(--s1)}
+#tabs button{padding:var(--s1) var(--s2)}
+#tabs>.tg:first-child button{padding-inline:var(--s2)}
+@media(max-width:0px){#tabs>.tg:first-child{padding-inline:var(--s2)}#tabs>.tg:first-child button{padding-inline:var(--s1)}}
+.tools{gap:var(--s2);padding-block:var(--s3)}
+#q{padding-inline:var(--s3)}
+#st,#jump,#xall{padding-inline:var(--s2)}
+summary.sh{cursor:pointer;list-style:none}
+summary.sh::-webkit-details-marker{display:none}
+summary.sh:hover{background:var(--line)}
+summary.sh h2{max-width:calc(100% - 26px)}
+.sec:not([open])>.sh{margin-bottom:0}
+.chev{flex:none;align-self:center;width:10px;height:10px;border-right:2px solid var(--mut);border-bottom:2px solid var(--mut);transform:translateY(-2px) rotate(45deg);transition:transform .15s}
+.sec:not([open]) .chev,.mg:not([open]) .chev{transform:rotate(-45deg)}
+.mg{margin-top:var(--s4)}
+summary.mh{display:flex;align-items:center;gap:var(--s2);cursor:pointer;list-style:none}
+summary.mh::-webkit-details-marker{display:none}
+summary.mh h2.pg{margin:0}
+summary.mh{justify-content:center}
+.mg:not([open])>.mh{margin-bottom:0}
+main{padding-block:var(--s4) 48px}
+.sec{margin-bottom:var(--s4)}
+.sh{gap:var(--s1) var(--s3);padding:var(--s2) var(--s3);margin-bottom:var(--s2)}
+.lh,.c{gap:var(--s2);padding:var(--s1) var(--s3)}
+.lh .d,.c .d{gap:var(--s1) var(--s2)}
+@media(max-width:0px){.c{row-gap:var(--s1);padding-inline:var(--s2)}}
+.c .f{gap:var(--s1)}
+.tag{padding:2px var(--s2)}
+.c .ed{top:var(--s2);right:var(--s2)}
+h2.pg{margin:0 0 var(--s3)}
+.tr{gap:var(--s2);padding:var(--s1) 0}
+.row{gap:var(--s2);margin:var(--s3) 0 var(--s2)}
+.btn{padding:0 var(--s3)}
+.row .btn{min-height:36px;font-size:14px}
+.row .hint{font-size:13px}
+.wg{margin-top:var(--s3);scroll-margin-top:var(--s3)}
+.wg ul{margin-top:var(--s1);gap:0 var(--s3)}
+.wg li{gap:var(--s2);padding:var(--s1) 0}
+.scroll{margin-top:0}
+td{padding:var(--s1) var(--s2)}
+.empty{padding:var(--s4) 0}
+.dh{padding:var(--s3) var(--s4)}
+.dh h3{margin-top:var(--s1)}
+.db{padding:var(--s3) var(--s4) var(--s4)}
+.db dl{gap:var(--s3) var(--s4);margin:0 0 var(--s3)}
+.opts{gap:var(--s2)}
+.db .hint{margin:var(--s3) 0 0}
+/* Compact tab progress rows on the Total page */
+.tr{padding:2px 0}
+.tr button{min-height:20px;line-height:1.2}
+@media(min-width:0px){.tr{grid-template-columns:minmax(0,220px) minmax(0,1fr) auto}}
+h2.pg.sm{margin-bottom:var(--s2)}
+#dmcg{margin-top:0}
+summary.tl{display:flex;align-items:center;justify-content:center;gap:var(--s2);cursor:pointer;list-style:none}
+summary.tl::-webkit-details-marker{display:none}
+summary.tl::after{content:"";flex:none;width:14px}
+details.tg>summary.tl{display:flex;justify-content:center;text-align:center}
+details.tg>summary.tl,details.tg>summary.tl:hover{font-size:max(12px,calc(var(--th) - 6px));color:light-dark(var(--ink),#fff)}
+summary.tl:hover{color:var(--ink)}
+details.tg:not([open])>.tl .chev{transform:rotate(-45deg)}
+details.tg:not([open])>.tl{margin-bottom:0}
+#tgx:not(:empty){margin-top:var(--s3);padding:0 var(--s1) var(--s1)}
+main:empty{padding:0}
+#tgx:has(>[hidden]){margin-top:0;padding:0}
+#dmcg[open]>.mh{margin-bottom:var(--s2)}
+#tabs .tr button{border:0;background:none;border-radius:0;min-height:20px;padding:0;font-size:var(--t2);color:inherit;text-align:left;line-height:1.2}
+#tabs .tr button:hover{color:var(--or)}
+#tabs #dmcgb .tr button{font:600 max(11px,calc(var(--th) - 8px))/1.2 Inter,sans-serif;color:light-dark(var(--ink),#fff);padding:0}
+#tabs #dmcgb .tr button:hover{color:var(--or)}
+#tabs #dmcgb .tr{padding:0}
+#tabs #dmcgb .tr button{min-height:0;line-height:1.15}
+#dmcgb[hidden]{display:none}
+#tabs .wg{margin-top:var(--s2)}
+#tabs .wg h3{font-size:var(--t1);line-height:1.2}
+#tabs .wg h3 .hint{font-size:inherit}
+#tabs .wg ul{margin-top:2px;gap:0 var(--s2);grid-template-columns:repeat(auto-fill,minmax(170px,1fr))}
+#tabs .wg li{padding:1px 0;font-size:11px;line-height:1.2;gap:var(--s1)}
+#tabs .wg li b{font-size:11px;min-width:52px}
+#tabs .row .btn.p{flex:none;min-height:28px;padding:var(--s1) 10px;border:1px solid var(--or);border-radius:7px;background:var(--or);color:#fff;font-size:var(--t1);line-height:1.2;text-align:center}
+#tabs .row .btn.p:hover{filter:brightness(1.1)}
+@media(min-width:0px){#dmcgb{display:grid;grid-template-columns:max-content minmax(0,1fr) auto}#dmcgb>*{grid-column:1/-1}#dmcgb>.tr{grid-template-columns:subgrid}}
+#dmcgb summary.mh h2.pg.sm{font:600 max(12px,calc(var(--th) - 6px)) Inter,sans-serif;color:light-dark(var(--ink),#fff)}
+/* One type scale for the whole app: 12 / 13 / 14 / section heading */
+:root{--t1:12px;--t2:13px;--t3:14px;--th:clamp(15px,1.9vw,19px)}
+h2.pg,h2.pg.sm,.empty h2{font-size:var(--th)}
+.sh p,.more,.hint,.row .hint,.db .hint,.db dt,.wg h3,.wg li,.tr button,table{font-size:var(--t2)}
+.tr span,.wg li b,#tabs button small{font-size:var(--t1)}
+.btn,.row .btn,.opts button,.db dd{font-size:var(--t3)}
+/* Phones: same layout as on a computer, sized to be readable without zooming */
+@media(max-width:700px){
+header .in{flex-wrap:wrap}header .in>div:first-child{flex:1 1 100%}header h1{font-size:20px}header p{font-size:12px}
+.big{flex:1 1 100%;justify-content:space-around}
+.big div{font-size:16px}.big span{font-size:10px}
+#tabs>.tg:first-child button{font-size:12px;flex:0 0 auto;padding-inline:var(--s2)}
+#tabs>.tg:first-child>div{justify-content:flex-start}
+#tabs>.tg:not(:first-child){flex:1 1 100%;min-width:0}
+#tabs>.tg:not(:first-child)>div{justify-content:center;flex-wrap:nowrap;overflow-x:auto}
+#tabs button{white-space:nowrap}
+#tabs button{font-size:12px;min-height:32px}
+#tabs button small{margin-left:4px}
+details.tg>summary.tl,details.tg>summary.tl:hover{font-size:12px}
+.tools{flex-wrap:wrap}#q{flex:1 1 100%}#st{flex:0 1 auto}#jump{flex:1 1 0;min-width:0}
+.sec{width:auto}
+.grid{width:auto;overflow-x:auto;-webkit-overflow-scrolling:touch}
+.lh,.c{width:max-content;min-width:100%;grid-template-columns:56px 150px auto;padding-inline:0 var(--s2);gap:var(--s2)}
+.lh .d,.c .d{grid-template-columns:220px 170px 44px 150px}
+.lh>:nth-child(1),.c>.n{position:sticky;left:0;z-index:1;background:var(--soft);align-self:stretch;display:flex;align-items:center;justify-content:center}
+.lh>:nth-child(2),.c>.t{position:sticky;left:64px;z-index:1;background:var(--soft);align-self:stretch;display:flex;align-items:center;justify-content:center}
+.c:hover>.n,.c:hover>.t{background:var(--line)}
+.c .t{font-size:13px}
+.sh h2{font-size:14px}
+#tabs #dmcgb{grid-template-columns:max-content minmax(40px,1fr) auto}#tabs #dmcgb .tr button,#tabs #dmcgb .tr span{font-size:11px}
+}
+/* Compact status buttons in the card pop-up */
+.opts{justify-content:center}
+.opts button{flex:0 0 auto;min-height:30px;padding:2px var(--s3);border-width:1px;border-radius:7px;font-size:var(--t2)}
+/* Card pop-up details: every field, in table order, in a compact two-column list */
+.db dl{display:grid;grid-template-columns:max-content 1fr;gap:2px var(--s3);margin:0 0 var(--s3);line-height:1.3}
+.db dl>div{display:contents}
+.db dt,.db dd{align-self:center;margin:0}
+.viewonly #dlg input.fe{font-size:inherit!important}
+.db dt{font-size:var(--t2)}
+.db dd{font-size:var(--t2);font-weight:600}
+/* Compact orange header in the card pop-up */
+.dh{padding:var(--s2) var(--s3)}
+.dh .n{font-size:13px;line-height:1.2}
+.dh h3{font-size:20px;line-height:1.15;margin-top:2px}
+#dlg .x{width:36px;height:36px;margin:-6px -10px 0 0}
+/* Smaller card tables */
+.lh{font-size:11px}
+.c{font-size:var(--t1);line-height:1.25}
+.c .t{font-size:var(--t1)}
+.c .n{font-size:11px}
+.c .d{font-size:11px}
+.tag{font-size:10px}
+.lh,.c{padding-block:2px}
+/* One line per cell in card tables; fitCells() shrinks text that would not fit */
+.c .t,.c .d>span{white-space:nowrap;overflow:hidden}
+.c .f{flex-wrap:nowrap;font-size:10px}
+.c .f .tag{font-size:inherit;padding-inline:5px}
+/* Readable sizes: wider Feature and year columns so less text needs shrinking */
+@media(min-width:701px){.lh .d,.c .d{grid-template-columns:minmax(0,230px) minmax(0,175px) 56px minmax(0,160px)}}
+.c .f{font-size:11px}
+/* Compact set headings */
+.sh{padding:var(--s1) var(--s3);gap:2px var(--s2)}
+.sh h2{font-size:var(--t3)}
+.sh p{font-size:var(--t1)}
+/* Tighter spacing around the search row and between set boxes */
+.tw .tools{padding-block:var(--s3)}
+main .sec{margin-bottom:var(--s3)}
+main details.sec[open]>.sh{margin-bottom:var(--s3)}
+</style>
+
+<script>
+{
+// Sheet tabs, in the sheet's own order. c = index into card data (null for non-card tabs).
+const TABS=[{n:"Draft",k:"draft",d:"Missing"},{n:"DMCG Total ✔",k:"dmcg-total",d:"DMCG Total"},{n:"DMCG Starter",k:"dmcg-starter",c:0},{n:"DMCG Booster",k:"dmcg-booster",c:1},{n:"DMCG Jumbo Cardass",k:"dmcg-jumbo-cardass",c:2},{n:"DMCG LE Booster",k:"dmcg-le-booster",c:3,d:"DMCG Limited Edition Booster"},{n:"DMCG Promotional",k:"dmcg-promotional",c:4},{n:"DMCG PB ✔",k:"dmcg-pb",c:5,d:"DMCG Premium Bandai"},{n:"Alpha",k:"alpha",c:6},{n:"Alpha Data Cardass",k:"alpha-data-cardass",c:7},{n:"Alpha Merge",k:"alpha-merge",c:8},{n:"DCG PB",k:"dcg-pb",c:9,d:"DCG Premium Bandai"},{n:"DCG Promotional",k:"dcg-promotional",c:10}];
+const CT=TABS.filter(t=>t.c!==undefined);const tname=c=>CT.find(t=>t.c===c).n;const dname=c=>{const t=CT.find(t=>t.c===c);return t.d||t.n};
+const SHEET_TOTALS=[["Total Owned",3531],["Total Missing",169],["Total Cards",3700],["Total Everything<br>(Variants)",4167]];
+const $=i=>document.getElementById(i);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const LIVE_MAX=5; // highest card-tab index shown (DMCG tabs only for now)
+// Search matches #, name, feature, years owned and year placement
+const hit=(c,q)=>[c.num,c.name,c.feat,c.yrs,c.pl].some(v=>v&&v.toLowerCase().includes(q))||c.feat.toLowerCase().replace(/,/g,", ").includes(q)||c.yrs.replace(/,/g,", ").includes(q);
+const KEY="digimon-collection-edits-v1";
+let edits={};try{edits=JSON.parse(localStorage.getItem(KEY)||"{}")}catch(e){}
+const saveEdits=()=>{try{localStorage.setItem(KEY,JSON.stringify(edits))}catch(e){}};
+// Online saving: one document per changed card in "edits", so phone and computer share the same changes.
+// localStorage stays as a fast cache. Edits made before this went online are uploaded once per browser.
+const MOVED=KEY+"-online";let cloud=null;
+// Feature, copy years, # of copy and year placement can be edited in the card pop-up. Edits override the sheet's value
+// and are saved online in "fields" (one doc per card index, only the changed fields), with localStorage as a cache.
+const FKEY=KEY+"-fields",FN=["feat","yrs","cp","pl"],FL={feat:"Feature",yrs:"Copy of the year owned",cp:"# of copy",pl:"Year placement"};
+let fields={};try{fields=JSON.parse(localStorage.getItem(FKEY)||"{}")}catch(e){}
+let fcloud=null;
+const saveFields=()=>{try{localStorage.setItem(FKEY,JSON.stringify(fields))}catch(e){}};
+const applyFields=()=>{for(const c of C){const o=fields[c.i]||{};for(const k of FN)c[k]=o[k]!==undefined?o[k]:c.b[k]}};
+const putField=i=>{if(!fcloud)return;const d=fcloud.doc(String(i)),o=fields[i];(o?d.set({...o,...cardDoc(i)}):d.delete()).catch(()=>{})};
+const rerender=()=>{if(!C.length)return;const y=scrollY;if(open!==null&&$("dlg").open)show(open);render();scrollTo({top:y})};
+const cardDoc=i=>{const c=C[i];return c?{tab:c.tab,num:c.num,name:c.name}:{}};
+const putEdit=(i,v)=>{if(!cloud)return;const d=cloud.doc(String(i));(v===undefined?d.delete():d.set({v,...cardDoc(i)})).catch(()=>{})};
+(async()=>{
+  let db=null;try{db=await window.claude?.use?.("db")}catch(e){}
+  if(!db)return;cloud=db.collection("edits");fcloud=db.collection("fields");rerender();
+  fcloud.onSnapshot(snap=>{
+    if(snap.metadata.fromCache)return;
+    const remote={};snap.docs.forEach(d=>{const x=d.data()||{},o={};for(const k of FN)if(typeof x[k]==="string")o[k]=x[k];if(Object.keys(o).length)remote[d.id]=o});
+    fields=remote;saveFields();applyFields();rerender();
+  },()=>{});
+  cloud.onSnapshot(snap=>{
+    if(snap.metadata.fromCache)return;
+    const remote={};snap.docs.forEach(d=>{const x=d.data();if(x&&[0,1,2].includes(x.v))remote[d.id]=x.v});
+    if(!localStorage.getItem(MOVED)){for(const [i,v] of Object.entries(edits))if(!(i in remote)){remote[i]=v;putEdit(i,v)}try{localStorage.setItem(MOVED,"1")}catch(e){}}
+    edits=remote;saveEdits();rerender();
+  },()=>{});
+})();
+let totShow=false,totSet=null,dmcgOpen=false;let C=[],SETS=[],NOTES=[],tab=1,open=null,missOpen=false,replOpen=false;const opened=new Set();
+// Sections the "Open all" button toggles: only the set dropdowns below the search row
+function xds(){return [...$("main").querySelectorAll("details.sec")]}
+// Shrink text in card-table cells so each one stays on a single line
+function fitCells(){const els=[...$("main").querySelectorAll("details.sec[open] .c .t,details.sec[open] .c .f,details.sec[open] .c .d>span")];els.forEach(e=>e.style.fontSize="");
+  const m=els.map(e=>[e,e.scrollWidth,e.clientWidth]).filter(([e,sw,cw])=>cw&&sw>cw+1).map(([e,sw,cw])=>[e,parseFloat(getComputedStyle(e).fontSize)*cw/sw]);
+  m.forEach(([e,f])=>e.style.fontSize=Math.max(9,Math.floor(f*10)/10)+"px")}
+// Keep the column header row of an open set pinned just under its pinned heading.
+// Done with a transform because the table scrolls sideways on phones, which stops CSS sticky from working.
+function pinHeads(){for(const g of $("main").querySelectorAll("details.sec[open]>.grid")){const lh=g.querySelector(":scope>.lh"),sh=g.parentElement.querySelector(":scope>summary");if(!lh||!sh)continue;const r=g.getBoundingClientRect(),top=sh.getBoundingClientRect().bottom,off=Math.max(0,Math.min(top-r.top,r.height-lh.offsetHeight));lh.style.transform=off?`translateY(${off}px)`:""}}
+let pinR;addEventListener("scroll",()=>{if(!pinR)pinR=requestAnimationFrame(()=>{pinR=0;pinHeads()})},{passive:true});
+{const nv=document.querySelector("nav.band");if(nv&&window.ResizeObserver)new ResizeObserver(()=>{document.documentElement.style.setProperty("--navH",nv.offsetHeight+"px");pinHeads()}).observe(nv)}
+{const tb=document.getElementById("toolbar");if(tb&&window.ResizeObserver)new ResizeObserver(()=>{document.documentElement.style.setProperty("--toolsH",tb.offsetHeight+"px");pinHeads()}).observe(tb)}
+let fitT;addEventListener("resize",()=>{clearTimeout(fitT);fitT=setTimeout(()=>{fitCells();pinHeads()},150)});
+function syncAll(){requestAnimationFrame(fitCells);requestAnimationFrame(pinHeads);const ds=xds(),b=$("xall");if(TABS[tab].k==="dmcg-total"&&!totSet&&!$("q").value.trim()&&$("st").value==="all"){b.hidden=false;b.textContent=totShow?"Close all":"Open all";return}b.hidden=!ds.length;b.textContent=ds.some(d=>!d.open)?"Open all":"Close all"}
+
+function parse(cards,meta){
+  const [s,d]=meta.replace(/\r/g,"").split("\n@@\n");SETS=s.split("\n");const dict=d.trim().split("\n");
+  const dv=v=>v&&v[0]==="~"?dict[parseInt(v.slice(1),36)]:(v||"");
+  let t=0,set=0,prev="";
+  for(const line of cards.replace(/\r/g,"").split("\n")){
+    if(!line)continue;
+    if(line[0]==="#"){[t,set]=line.slice(1).split(" ").map(Number);continue}
+    const f=line.split("|");let num=f[1]||"";
+    if(num==="+"){const m=prev.match(/^(.*?)(\d+)$/);num=m?m[1]+(+m[2]+1):num}
+    prev=num;const fl=+(f[2]||0),yrs=dv(f[4]);let cp=f[5]||"";
+    if(cp==="")cp=yrs?String(yrs.split(",").length):"";else if(cp==="_")cp="";
+    C.push({i:C.length,tab:t,set,name:f[0],num,o:fl>>1,m:fl&1,feat:dv(f[3]),yrs,cp,pl:dv(f[6]),b:{feat:dv(f[3]),yrs,cp,pl:dv(f[6])}});
+  }
+}
+const stat=c=>{const e=edits[c.i];if(e!==undefined)return e;return c.o?2:c.m?1:0};
+const cls=s=>s===2?"own":s===1?"miss":"none";
+const lbl=s=>s===2?"Owned":s===1?"Missing":"Not tracked";
+const short=s=>s.replace(/^Digital Monster Card Game\s*-?\s*/,"").replace(/^Digimon Card Game\s*/,"")||s;
+const count=cs=>{let o=0,m=0;for(const c of cs){const s=stat(c);if(s===2)o++;else if(s===1)m++}return{o,m,n:cs.length}};
+const bar=({o,m,n})=>`<div class="bar"><i style="width:${n?o/n*100:0}%"></i><u style="width:${n?m/n*100:0}%"></u></div>`;
+// Consecutive runs of the same set, exactly as the rows appear in the tab
+function runs(cs){const r=[];for(const c of cs){const l=r[r.length-1];if(l&&l.set===c.set&&l.tab===c.tab)l.cs.push(c);else r.push({set:c.set,tab:c.tab,cs:[c]})}return r}
+
+function header(){
+  let T=TABS[tab];
+  if(T.c===undefined){
+    const cs=C.filter(c=>c.tab<=5),k=count(cs),tr=k.o+k.m;
+    $("lede").textContent=`Total: ${k.o.toLocaleString()} of ${tr.toLocaleString()} cards owned.`;
+    $("big").innerHTML=[["Total Cards",cs.length],["Total Missing",k.m],["Total Owned",k.o],["Total Owned<br>(Variants)",cs.reduce((a,c)=>a+(parseInt(c.cp)||0),0)]].map(([a,b])=>[b,a]).map(([a,b])=>`<div>${typeof a==="number"?a.toLocaleString():a}<span>${b}</span></div>`).join("");
+    $("meter").style.width=k.o/tr*100+"%";return;
+  }
+  const cs=C.filter(c=>c.tab===T.c),k=count(cs),tr=k.o+k.m;T={...T,n:T.d||T.n};
+  $("lede").textContent=!cs.length?`${T.n}: this tab has no cards yet.`:tr?`${T.n}: ${k.o.toLocaleString()} of ${tr.toLocaleString()} cards owned.`:`${T.n}: ${cs.length} cards listed, none marked owned or missing yet.`;
+  $("big").innerHTML=[[k.o,"owned"],[k.m,"missing"],[tr?(k.o/tr*100).toFixed(1)+"%":"—","complete"]].map(([a,b])=>`<div>${typeof a==="number"?a.toLocaleString():a}<span>${b}</span></div>`).join("");
+  $("meter").style.width=(tr?k.o/tr*100:0)+"%";
+}
+
+// ---- Google Sheet sync ----
+// When the owner has the Google Sheets connector, every status or field change is written straight to that card's row
+// in the sheet (columns D:J = OWNED, MISSING, FEATURE, COPY OF THE YEAR OWNED, # OF COPY, YEAR PLACEMENT x2).
+// The row is found by NAME (B) and # (C) each time, so rows added or moved in the sheet don't break it.
+
+const SHEET_TABS=["DMCG Starter","DMCG Booster","DMCG Jumbo Cardass","DMCG LE Booster","DMCG Promotional","DMCG PB ✔"];
+let gs=null,gsReady=null,gsState="";const gsCols={};let gsQ=Promise.resolve();
+
+const payload=r=>{let p=r&&r.payload;if(typeof p==="string"){try{p=JSON.parse(p)}catch(e){}}return p&&(p.values?p:p.content&&p.content.values?p.content:p)};
+async function gsCall(tool,input){const m=await gsReady;if(!m)throw new Error("no-connector");return payload(await m.callTool("Google Sheets",tool,input))}
+async function sheetRows(tab,fresh){const c=gsCols[tab];if(c&&!fresh&&Date.now()-c.t<60000)return c.v;const p=await gsCall("get_values",{spreadsheetId:SHEET_ID,range:`'${SHEET_TABS[tab]}'!B1:C2000`});const v=(p&&p.values)||[];gsCols[tab]={t:Date.now(),v};return v}
+async function findRow(c,fresh){
+  const same=C.filter(x=>x.tab===c.tab&&x.num===c.num&&x.name===c.name),nth=same.indexOf(c);
+  const v=await sheetRows(c.tab,fresh);let k=-1;
+  for(let r=1;r<v.length;r++){const [b,cc]=v[r]||[];if(String(b||"").trim()===c.name&&String(cc||"").trim()===c.num&&++k===nth)return r+1}
+  return 0;
+}
+const cellVal=x=>/^\d+$/.test(x)?Number(x):x;
+// Year placement is two sheet columns shown as one text. Keep a value that sits alone in the second column there.
+function placement(c){const a=(c.pl||"").split(/;\s*/);return a.length===1&&a[0]&&c.p2only?["",a[0]]:a}
+function sheetRow(c){const s=stat(c),pl=placement(c);return [s===2,s===1,c.feat.replace(/,/g,", "),cellVal(c.yrs.replace(/,/g,", ")),cellVal(c.cp||""),pl[0]||"",pl[1]||""]}
+function gsNote(t){gsState=t;const n=$("gsn");if(n)n.textContent=t}
+// Queue writes one at a time so quick taps land in order
+function toSheet(i){
+  const c=C[i];if(!c||c.tab>5)return;
+  const same=C.filter(x=>x.tab===c.tab&&x.num===c.num&&x.name===c.name),nth=same.indexOf(c);
+  gsQ=gsQ.then(()=>new Promise(done=>{
+    gsNote("Saving to Google Sheet…");
+    google.script.run.withSuccessHandler(r=>{if(r)c.r=r;gsNote("Saved to Google Sheet ✓");done()})
+      .withFailureHandler(e=>{gsNote("Couldn't save to Google Sheet: "+((e&&e.message)||"try again")+". Reload to see what the sheet has.");done()})
+      .saveCard(c.tab,c.r,c.name,c.num,nth,sheetRow(c));
+  }));
+}
+// Numbers shown in green inside a shared row (the row "Bo-1L, Bo-1L'" is Missing, but Bo-1L' is owned)
+const GREEN_NUMS=new Set(["Bo-1L'"]);
+const numHtml=c=>!c.num?"—":c.num.split(/,\s*/).map(p=>GREEN_NUMS.has(p)?`<b class="gn">${esc(p)}</b>`:esc(p)).join(", ");
+function tile(c){
+  const s=stat(c),f=[];for(const x of (c.feat?c.feat.split(/[,.]\s*/).filter(Boolean):[])){if(/^[A-Z]$/.test(x)&&f.length)f[f.length-1]+=", "+x;else f.push(x)} // "Gold Etching A,B" stays one tag
+  const tags=f.length?`<span class="tag h">${esc(f.join(", "))}</span>`:""; // one tag, features joined with commas
+  return `<button class="c ${cls(s)}" data-i="${c.i}">${edits[c.i]!==undefined?'<i class="ed" title="Changed in the app"></i>':""}<span class="n">${numHtml(c)}</span><span class="t">${esc(c.name)}</span><span class="vh">${lbl(s)}</span><span class="d"><span class="f">${tags}</span><span title="Copy of the year owned">${esc(c.yrs.replace(/,/g,", "))}</span><span class="x" title="# of copy">${esc(c.cp)}</span><span class="x" title="Year placement">${esc(c.pl)}</span></span></button>`;
+}
+
+function cardTab(){
+  const T=TABS[tab],q=$("q").value.trim().toLowerCase(),st=$("st").value;
+  const all=C.filter(c=>c.tab===T.c);
+  $("jump").hidden=!all.length;
+  if(!all.length){$("main").innerHTML=`<div class="empty"><h2>${esc(T.n)}</h2><p class="hint">This tab only has its header row in the sheet so far.</p></div>`;$("jump").innerHTML="";return}
+  const R=runs(all);
+  $("jump").innerHTML=`<option value="">All Sets</option>`+R.map((r,j)=>`<option value="s${j}">${esc(short(SETS[r.set]))}</option>`).join("");
+  const ok=c=>(st==="all"||cls(stat(c))===st)&&(!q||hit(c,q));
+  const opn=k=>(q||st!=="all"||opened.has(k))?" open":"";
+  let shown=0;
+  const html=R.map((r,j)=>{const cs=r.cs.filter(ok);if(!cs.length)return "";shown+=cs.length;const k=count(r.cs);
+    return `<details class="sec" id="s${j}" data-k="${T.k}-${j}"${opn(T.k+"-"+j)}><summary class="sh"><span class="chev" aria-hidden="true"></span><h2>${esc(short(SETS[r.set]))}</h2><p>${k.o} of ${k.n} owned${k.m?` · ${k.m} missing`:""}${cs.length<r.cs.length?` · showing ${cs.length}`:""}</p>${bar(k)}</summary><div class="grid"><div class="lh" aria-hidden="true"><span>#</span><span>Name</span><span class="d"><span>Feature</span><span>Copy of the year owned</span><span># of copy</span><span>Year placement</span></span></div>${cs.map(tile).join("")}</div></details>`}).join("");
+  $("main").innerHTML=html||'<p class="more">No cards in this tab match.</p>';
+}
+
+function results(){
+  const q=$("q").value.trim().toLowerCase(),st=$("st").value;
+  const all=C.filter(c=>c.tab<=LIVE_MAX&&(st==="all"||cls(stat(c))===st)&&(!q||hit(c,q)));
+  const R=runs(all);$("jump").hidden=!R.length;
+  $("jump").innerHTML=R.length?`<option value="">Jump to set (${R.length})</option>`+R.map((r,j)=>`<option value="s${j}">${esc(short(SETS[r.set]))} · ${esc(dname(r.tab))} · ${r.cs.length}</option>`).join(""):"";
+  $("main").innerHTML=R.length?`<p class="more" style="text-align:center;margin-top:0">${all.length.toLocaleString()} match${all.length===1?"":"es"} across all tabs</p>`+R.map((r,j)=>`<details class="sec" open id="s${j}"><summary class="sh"><span class="chev" aria-hidden="true"></span><h2>${esc(short(SETS[r.set]))}</h2><p>${esc(dname(r.tab))} · ${r.cs.length} match${r.cs.length===1?"":"es"}</p></summary><div class="grid"><div class="lh" aria-hidden="true"><span>#</span><span>Name</span><span class="d"><span>Feature</span><span>Copy of the year owned</span><span># of copy</span><span>Year placement</span></span></div>${r.cs.map(tile).join("")}</div></details>`).join(""):'<p class="more">No cards in any tab match.</p>';
+}
+function body(){$("tgx").innerHTML="";
+  const T=TABS[tab],q=$("q").value.trim(),st=$("st").value;
+  if(q||(T.c===undefined&&st!=="all")){results();return syncAll()}
+  if(T.c===undefined){$("jump").innerHTML="";$("jump").hidden=true;if(T.k==="draft")draftTab();else totalTab()}else cardTab();
+  syncAll();
+}
+
+function totalTab(){
+  const per=CT.filter(t=>t.c<=5).map(t=>({t,k:count(C.filter(c=>c.tab===t.c))}));
+  const miss=C.filter(c=>c.tab<=5&&stat(c)===1),changed=Object.keys(edits).length;
+  const MR=runs(miss);$("jump").hidden=false;$("jump").innerHTML=`<option value="">All Sets</option>`+CT.filter(t=>t.c<=5).map(t=>`<optgroup label="${esc((t.d||t.n).replace(/^DMCG\s+/,""))}">`+runs(C.filter(c=>c.tab===t.c)).map((r,j)=>`<option value="g${TABS.indexOf(t)}-${j}">${esc(short(SETS[r.set]))}</option>`).join("")+`</optgroup>`).join("");
+  if(totSet){const [ti,j]=totSet.slice(1).split("-").map(Number),r=runs(C.filter(c=>c.tab===TABS[ti].c))[j];if(r){const k=count(r.cs);$("jump").value=totSet;$("main").innerHTML=`<details class="sec" open><summary class="sh"><span class="chev" aria-hidden="true"></span><h2>${esc(short(SETS[r.set]))}</h2><p>${esc(dname(r.tab))} · ${k.o} of ${k.n} owned${k.m?` · ${k.m} missing`:""}</p>${bar(k)}</summary><div class="grid"><div class="lh" aria-hidden="true"><span>#</span><span>Name</span><span class="d"><span>Feature</span><span>Copy of the year owned</span><span># of copy</span><span>Year placement</span></span></div>${r.cs.map(tile).join("")}</div></details>`;return}totSet=null}
+  const dk=c=>c.tab+"|"+c.num+"|"+c.name,dn={},di={};miss.forEach(c=>dn[dk(c)]=(dn[dk(c)]||0)+1);
+  const sfx=c=>{const k=dk(c);if(dn[k]<2)return "";di[k]=(di[k]||0)+1;return ` (Background ${String.fromCharCode(64+di[k])})`};
+  $("main").innerHTML=`
+  
+  <div id="dmcgb">
+  ${per.map(({t,k})=>`<div class="tr"><button data-tab="${TABS.indexOf(t)}">${esc(t.d||t.n)}</button>${bar(k)}<span>${k.o} / ${k.n}${k.m?` · ${k.m} missing`:""}</span></div>`).join("")}
+  <details class="mg"${missOpen?" open":""}><summary class="mh"><span class="chev" aria-hidden="true"></span><h2 class="pg sm">${miss.length} cards missing</h2></summary>
+  <div class="row"><button class="btn p" id="cpw">Copy missing list</button>${changed?`<button class="btn" id="cpe">Copy my ${changed} change${changed>1?"s":""}</button><button class="btn" id="clr">Undo all my changes</button>`:""}<span class="hint" id="cpm" role="status"></span></div>
+  ${runs(miss).map((r,j)=>`<div class="wg" id="s${j}"><h3>${esc(short(SETS[r.set]))} <span class="hint">· ${esc(dname(r.tab))} · ${r.cs.length}</span></h3><ul>${r.cs.map(c=>`<li><b>${esc(c.num||"—")}</b><span>${esc(c.name+sfx(c))}</span></li>`).join("")}</ul></div>`).join("")}</details>${replHtml()}</div>`;$("tgx").replaceChildren($("dmcgb"));
+  // Every DMCG set as a closed dropdown below the search row, so "Open all" works on Total too
+  const LH='<div class="lh" aria-hidden="true"><span>#</span><span>Name</span><span class="d"><span>Feature</span><span>Copy of the year owned</span><span># of copy</span><span>Year placement</span></span></div>';
+  // Hidden until "Open all" is pressed (totShow)
+  $("main").innerHTML=!totShow?"":CT.filter(t=>t.c<=5).map(t=>runs(C.filter(c=>c.tab===t.c)).map((r,j)=>{const k=count(r.cs),key="tot-"+t.c+"-"+j;
+    return `<details class="sec" id="t${t.c}-${j}" data-k="${key}"${opened.has(key)?" open":""}><summary class="sh"><span class="chev" aria-hidden="true"></span><h2>${esc(short(SETS[r.set]))}</h2><p>${esc(dname(r.tab))} · ${k.o} of ${k.n} owned${k.m?` · ${k.m} missing`:""}</p>${bar(k)}</summary><div class="grid">${LH}${r.cs.map(tile).join("")}</div></details>`}).join("")).join("");
+}
+
+// Replacement column(s) of the Missing tab, read top to bottom, column by column
+function replHtml(){
+  const w=Math.max(...NOTES.map(x=>x.length)),r=[];
+  for(let c=3;c<w;c++)for(let i=2;i<NOTES.length;i++){const x=(NOTES[i][c]||"").trim();if(x)r.push(x)}
+  const li=x=>{const m=x.match(/^([A-Za-z]{1,4}-\S+)\s*(.*)$/);return m?`<li><b>${esc(m[1])}</b><span>${esc(m[2])}</span></li>`:`<li><span>${esc(x)}</span></li>`};
+  return `<details class="mg" id="repl"${replOpen?" open":""}><summary class="mh"><span class="chev" aria-hidden="true"></span><h2 class="pg sm">${r.length} Replacement</h2></summary><div class="row"><button class="btn p" id="cpr">Copy replacement list</button><span class="hint" id="cpm2" role="status"></span></div><div class="wg"><ul>${r.map(li).join("")}</ul></div></details>`;
+}
+
+function draftTab(){
+  const w=Math.max(...NOTES.map(r=>r.length));
+  $("main").innerHTML=`<h2 class="pg">Missing</h2><div class="scroll"><table>${NOTES.map((r,ri)=>`<tr>${r.map(x=>`<td${ri===0&&r.length===1?` colspan="${w}"`:""}${ri<2||/^[A-Za-z.]{1,5}$/.test(x)?' class="h"':""}>${esc(x)}</td>`).join("")}</tr>`).join("")}</table></div>`;
+}
+
+function render(){
+  for(const b of $("tabs").querySelectorAll("[data-tab]"))b.setAttribute("aria-pressed",+b.dataset.tab===tab);
+  header();
+  body();
+}
+
+function show(i){
+  const c=C[i];open=i;const s=stat(c);
+  $("dnum").textContent=dname(c.tab);$("dn").innerHTML=`<span class="dnr">${c.num?numHtml(c):"No number"}</span> ${esc(c.name)}`;
+  const shown=k=>k==="feat"||k==="yrs"?c[k].replace(/,/g,", "):c[k];
+  // Don't rebuild the fields while one is being typed in (a sync can arrive mid-edit)
+  if(!($("dlg").open&&$("dd").contains(document.activeElement)))$("dd").innerHTML=`<div><dt>Set</dt><dd>${esc(short(SETS[c.set]||"")||"—")}</dd></div>`+FN.filter(k=>!(k==="pl"&&c.tab===5)).map(k=>`<div><dt><label for="fe-${k}">${esc(FL[k])}</label></dt><dd><input class="fe${fields[i]&&fields[i][k]!==undefined?" ed":""}" id="fe-${k}" data-f="${k}" value="${esc(shown(k))}" placeholder="—" autocomplete="off"${fields[i]&&fields[i][k]!==undefined?` title="Edited in the app. The sheet says: ${esc(c.b[k]||"—")}"`:""}></dd></div>`).join("");
+  for(const b of $("dopt").children)b.setAttribute("aria-pressed",+b.dataset.s===s);
+  const orig=c.o?2:c.m?1:0;
+  $("dnote").textContent="Changes save straight to your Google Sheet.";
+  if(!$("dlg").open)$("dlg").showModal();
+}
+
+function go(t){tab=t;totSet=null;$("q").value="";$("st").value="all";render();scrollTo({top:0});const k=TABS[t].k;if(location.hash.slice(1)!==k)location.hash=k}
+function saveField(el){
+  if(open===null)return;const i=open,c=C[i],k=el.dataset.f;let v=el.value.trim();
+  if(k==="feat"||k==="yrs")v=v.replace(/\s*,\s*/g,",");
+  if(v===c[k])return;
+  c[k]=v;c.b[k]=v;toSheet(i);
+  const y=scrollY;render();scrollTo({top:y});
+}
+$("dx").addEventListener("pointerup",e=>{e.preventDefault();const f=document.activeElement;if(f&&f.matches&&f.matches("input.fe"))saveField(f);$("dlg").close()});
+$("dlg").addEventListener("change",e=>{if(e.target.matches("input.fe"))saveField(e.target)});
+$("dlg").addEventListener("keydown",e=>{if(e.key==="Enter"&&e.target.matches("input.fe")){e.preventDefault();e.target.blur()}});
+document.addEventListener("click",e=>{
+  const t=e.target.closest("button");if(!t)return;
+  if(t.dataset.tab!==undefined)go(+t.dataset.tab);
+  else if(t.dataset.i)show(+t.dataset.i);
+  else if(t.dataset.s!==undefined&&open!==null){const c=C[open],v=+t.dataset.s,orig=c.o?2:c.m?1:0;c.o=v===2?1:0;c.m=v===1?1:0;toSheet(open);const y=scrollY;show(open);render();scrollTo({top:y})}
+  else if(t.id==="dx")$("dlg").close();
+  else if(t.id==="xall"&&TABS[tab].k==="dmcg-total"&&!totSet&&!$("q").value.trim()&&$("st").value==="all"){totShow=!totShow;for(const k of [...opened])if(k.startsWith("tot-"))opened.delete(k);if(totShow)CT.filter(t=>t.c<=5).forEach(t=>runs(C.filter(c=>c.tab===t.c)).forEach((r,j)=>opened.add("tot-"+t.c+"-"+j)));const y=scrollY;body();scrollTo({top:y})}
+  else if(t.id==="xall"){const ds=xds(),o=ds.some(d=>!d.open);ds.forEach(d=>d.open=o);syncAll()}
+  else if(t.id==="cpw")copy(C.filter(c=>c.tab<=5&&stat(c)===1).map(c=>`${tname(c.tab)}\t${c.num}\t${c.name}\t${SETS[c.set]}`).join("\n"));
+  else if(t.id==="cpe")copy(Object.entries(edits).map(([i,v])=>{const c=C[i];return `${tname(c.tab)}\t${c.num}\t${c.name}\t${lbl(v)}`}).join("\n"));
+  else if(t.id==="cpr")copy([...$("repl").querySelectorAll("li")].map(l=>[...l.children].map(e=>e.textContent).filter(Boolean).join(" ")).join("\n"),"cpm2");
+  else if(t.id==="clr"){const ks=Object.keys(edits);ks.forEach(i=>putEdit(i));edits={};saveEdits();ks.forEach(i=>toSheet(+i));render()}
+});
+$("dlg").addEventListener("click",e=>{if(e.target===$("dlg"))$("dlg").close()});
+$("dlg").addEventListener("close",()=>{open=null});
+async function copy(txt,id="cpm"){try{await navigator.clipboard.writeText(txt);$(id).textContent="Copied. Paste it into your sheet or a note."}catch(e){$(id).textContent="Copy was blocked by the browser."}}
+let qt;$("q").addEventListener("input",()=>{clearTimeout(qt);qt=setTimeout(body,150)});
+$("st").addEventListener("change",body);
+$("jump").addEventListener("change",e=>{const v=e.target.value;if(TABS[tab].k==="dmcg-total"&&!$("q").value.trim()){if(/^g\d+-\d+$/.test(v)){totSet=v;body();scrollTo({top:0});return}if(!v&&totSet){totSet=null;body();return}}if(/^g\d+-\d+$/.test(v)){const [t,j]=v.slice(1).split("-").map(Number);opened.add(TABS[t].k+"-"+j);e.target.value="";go(t);const sc=()=>{const x=$("s"+j);if(x)x.scrollIntoView({block:"start"})};sc();setTimeout(sc,60);return}const el=e.target.value&&$(e.target.value);if(el){el.open=true;const p=el.parentElement&&el.parentElement.closest("details");if(p)p.open=true;el.scrollIntoView({block:"start"})}e.target.value=""});
+addEventListener("hashchange",route);
+["main","tabs"].forEach(x=>$(x).addEventListener("toggle",e=>{const d=e.target;if(d.classList&&d.classList.contains("mg")){if(d.id==="repl")replOpen=d.open;else if(d.id==="dmcg"){dmcgOpen=d.open;const b=$("dmcgb");if(b)b.hidden=!d.open}else missOpen=d.open;syncAll();return}if(d.dataset&&d.dataset.k){d.open?opened.add(d.dataset.k):opened.delete(d.dataset.k)}syncAll()},true));
+function route(){const h=location.hash.slice(1),i=TABS.findIndex(t=>t.k===h&&!(t.c>LIVE_MAX));if(i>=0)tab=i;render()}
+addEventListener("claude:export",e=>e.detail.setRows("#main",C.map(c=>({Tab:tname(c.tab),Set:SETS[c.set],"#":c.num,Name:c.name,Status:lbl(stat(c)),Feature:c.feat,"Copy of the year owned":c.yrs,"# of copy":c.cp,"Year placement":c.pl}))));
+
+// Alpha and Digimon Card Game are hidden for now. To bring them back, add these to GROUPS and set LIVE_MAX to 10:
+// ["Alpha (Not Live)",[8,9,10]],["Digimon Card Game (Not Live)",[11,12]]
+const GROUPS=[["Digital Monster Card Game",[1,2,3,4,5,6,7]]];
+const tbtn=ix=>ix.map(i=>`<button data-tab="${i}" aria-pressed="false">${esc((TABS[i].d||TABS[i].n).replace(/^DMCG\s+/,""))}</button>`).join("");
+$("tabs").innerHTML=GROUPS.map(([g,ix],gi)=>`<details class="tg"><summary class="tl"><span class="chev" aria-hidden="true"></span>${esc(g)}</summary><div>${tbtn(ix)}</div>${gi?"":`<section id="tgx"></section>`}</details>`).join("");
+// Load every card straight from the Google Sheet
+function loadSheet(json){
+  const d=JSON.parse(json),si={};C.length=0;SETS.length=0;
+  const nc=x=>String(x||"").replace(/\s*,\s*/g,",");
+  for(const [t,r,set,name,num,o,m,feat,yrs,cp,p1,p2] of d.cards){
+    if(!(set in si)){si[set]=SETS.length;SETS.push(set)}
+    const c={i:C.length,tab:t,r,set:si[set],name,num,o:o?1:0,m:m?1:0,feat:nc(feat),yrs:nc(yrs),cp:String(cp||""),pl:[p1,p2].filter(Boolean).join("; "),p2only:!p1&&!!p2};
+    c.b={feat:c.feat,yrs:c.yrs,cp:c.cp,pl:c.pl};C.push(c);
+  }
+  NOTES=d.draft&&d.draft.length?d.draft:[[""]];
+  tab=1;render();
+}
+google.script.run.withSuccessHandler(loadSheet).withFailureHandler(e=>{$("lede").textContent=(e&&e.message)||"Couldn't load the card data from your sheet. Check your internet and reload."}).getData();
+
+}
+</script>
+</body>
+</html>
